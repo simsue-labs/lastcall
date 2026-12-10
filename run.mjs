@@ -93,9 +93,12 @@ async function battle() {
   const f = flags();
   const seq = Number(f.seq || 101);
   const duration = Number(f.duration || 40);
-  const seller = ensureKey('seller');
-  const c = ensureKey('bidderC');
-  const d = ensureKey('bidderD');
+  const sellerName = f.seller || 'seller';
+  const cName = f.b1 || 'bidderC';
+  const dName = f.b2 || 'bidderD';
+  const seller = ensureKey(sellerName);
+  const c = ensureKey(cName);
+  const d = ensureKey(dName);
 
   log(`\n== LastCall battle · program ${PROGRAM_ID.toBase58()} · lot #${seq}`);
   log(`base ${BASE_RPC}\nER   ${ER_RPC}\n`);
@@ -191,7 +194,15 @@ async function battle() {
 
   const elapsed = (Date.now() - t0) / 1000;
   log(`\n${txs.length} rollup transactions in ${elapsed.toFixed(1)}s — clock now ${new Date(item.endsAt * 1000).toISOString()}`);
-  fs.writeFileSync(STATE, JSON.stringify({ seq, bids: txs, highBid: item.highBid, highBidder: item.highBidder.toBase58(), endsAt: item.endsAt }, null, 2));
+  fs.writeFileSync(STATE, JSON.stringify({
+    seq,
+    seller: sellerName,
+    bidders: [cName, dName],
+    bids: txs,
+    highBid: item.highBid,
+    highBidder: item.highBidder.toBase58(),
+    endsAt: item.endsAt,
+  }, null, 2));
 }
 
 async function waitForBaseOwner(target) {
@@ -205,8 +216,9 @@ async function close() {
   const f = flags();
   const state = JSON.parse(fs.readFileSync(STATE, 'utf8'));
   const seq = Number(f.seq || state.seq);
-  const seller = ensureKey('seller');
-  const winner = state.highBidder === ensureKey('bidderC').publicKey.toBase58() ? loadKey('bidderC') : loadKey('bidderD');
+  const seller = ensureKey(state.seller || 'seller');
+  const [cName, dName] = state.bidders || ['bidderC', 'bidderD'];
+  const winner = state.highBidder === loadKey(cName).publicKey.toBase58() ? loadKey(cName) : loadKey(dName);
 
   log(`\n== LastCall close · lot #${seq} · winner ${winner.publicKey.toBase58()}`);
 

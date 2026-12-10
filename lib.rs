@@ -44,6 +44,12 @@ pub const MAX_EXTENSIONS: u16 = 60;
 
 pub const DELEGATION_PROGRAM_ID: Pubkey =
     Pubkey::from_str_const("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
+
+/// The delegation program calls this back into the owner program on the base layer to hand a
+/// delegated account back after `CommitAndUndelegate`. The discriminator is fixed by MagicBlock;
+/// the payload is `borsh(Vec<Vec<u8>>)`, the seeds the account was delegated with.
+pub const EXTERNAL_UNDELEGATE_DISCRIMINATOR: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
+pub const UNDELEGATE_BUFFER_TAG: &[u8] = b"undelegate-buffer";
 pub const MAGIC_PROGRAM_ID: Pubkey =
     Pubkey::from_str_const("Magic11111111111111111111111111111111111111");
 pub const MAGIC_CONTEXT_ID: Pubkey =
@@ -239,10 +245,45 @@ pub enum LastCallInstruction {
     CommitAndUndelegate { kind: u8 },
     /// [payer (signer, writable), target (writable), magic_context, magic_program]
     Commit { kind: u8 },
+    /// Delegation-program callback on the base layer (never sent by a client):
+    /// [delegated_account (writable), undelegate_buffer (writable, signer), payer (writable, signer),
+    ///  system_program]
+    Undelegate { pda_seeds: Vec<Vec<u8>> },
+}
+
+/// `borsh(Vec<Vec<u8>>)` without pulling in borsh: a u32 count, then a u32 length and that many
+/// bytes per entry. A seed set is at most a few entries of at most 32 bytes, so cap both.
+fn read_seed_vec(mut buf: &[u8]) -> Result<Vec<Vec<u8>>, ProgramError> {
+    if buf.len() < 4 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let count = u32::from_le_bytes(buf[..4].try_into().unwrap()) as usize;
+    if count > 8 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    buf = &buf[4..];
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        if buf.len() < 4 {
+            return Err(ProgramError::InvalidInstructionData);
+        }
+        let len = u32::from_le_bytes(buf[..4].try_into().unwrap()) as usize;
+        if len > 64 || buf.len() < 4 + len {
+            return Err(ProgramError::InvalidInstructionData);
+        }
+        out.push(buf[4..4 + len].to_vec());
+        buf = &buf[4 + len..];
+    }
+    Ok(out)
 }
 
 impl LastCallInstruction {
     pub fn unpack(data: &[u8]) -> Result<Self, ProgramError> {
+        if data.len() >= 8 && data[..8] == EXTERNAL_UNDELEGATE_DISCRIMINATOR {
+            return Ok(LastCallInstruction::Undelegate {
+                pda_seeds: read_seed_vec(&data[8..])?,
+            });
+        }
         let tag = *data.first().ok_or(ProgramError::InvalidInstructionData)?;
         let body = &data[1..];
         let need = |n: usize| -> Result<&[u8], ProgramError> {
@@ -304,7 +345,121 @@ pub fn process_instruction(
             process_commit(program_id, accounts, kind, true)
         }
         LastCallInstruction::Commit { kind } => process_commit(program_id, accounts, kind, false),
+        LastCallInstruction::Undelegate { pda_seeds } => {
+            process_undelegate_callback(program_id, accounts, pda_seeds)
+        }
     }
+}
+
+/// Give the base-layer account back to this program.
+///
+/// The delegation program has already closed the delegated account into its delegation record and
+/// stashed the committed bytes in the canonical undelegate buffer; it then CPIs here, signing as the
+/// buffer and the record. We re-create the PDA (rent from the record), copy the committed state into
+/// it and assign it to ourselves. The delegation program verifies afterwards that the state we wrote
+/// is byte-identical to the committed state, then closes the buffer.
+fn process_undelegate_callback(
+    program_id: &Pubkey,
+    accounts: &[AccountInfo],
+    pda_seeds: Vec<Vec<u8>>,
+) -> ProgramResult {
+    let iter = &mut accounts.iter();
+    let delegated = next_account_info(iter)?;
+    let buffer = next_account_info(iter)?;
+    let payer = next_account_info(iter)?;
+    let system_program = next_account_info(iter)?;
+
+    if !buffer.is_signer || !payer.is_signer {
+        msg!("undelegate callback: buffer and payer must sign");
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    if buffer.owner != &DELEGATION_PROGRAM_ID {
+        msg!("undelegate callback: buffer is not owned by the delegation program");
+        return Err(ProgramError::InvalidAccountOwner);
+    }
+    if system_program.key != &solana_program::system_program::id() {
+        return Err(ProgramError::IncorrectProgramId);
+    }
+
+    // The buffer must be the canonical one for this account, and the seeds handed back must be the
+    // ones that rebuild this very account, so the callback cannot be pointed at another account.
+    let (expected_buffer, _) = Pubkey::find_program_address(
+        &[UNDELEGATE_BUFFER_TAG, delegated.key.as_ref()],
+        &DELEGATION_PROGRAM_ID,
+    );
+    if buffer.key != &expected_buffer {
+        msg!("undelegate callback: buffer is not canonical for this account");
+        return Err(ProgramError::InvalidSeeds);
+    }
+    if pda_seeds.is_empty() || pda_seeds.len() > 2 {
+        return Err(ProgramError::InvalidSeeds);
+    }
+    let seeds: Vec<&[u8]> = pda_seeds.iter().map(|s| s.as_slice()).collect();
+    let (expected_pda, bump) = Pubkey::find_program_address(&seeds, program_id);
+    if delegated.key != &expected_pda {
+        msg!("undelegate callback: seeds do not rebuild this account");
+        return Err(ProgramError::InvalidSeeds);
+    }
+
+    let space = buffer.data_len();
+    let rent = Rent::get()?.minimum_balance(space);
+    let mut seeds_with_bump: Vec<&[u8]> = seeds.clone();
+    let bump_slice = [bump];
+    seeds_with_bump.push(&bump_slice);
+    let signers: &[&[&[u8]]] = &[&seeds_with_bump];
+
+    if delegated.lamports() == 0 {
+        invoke_signed(
+            &system_instruction::create_account(
+                payer.key,
+                delegated.key,
+                rent,
+                space as u64,
+                program_id,
+            ),
+            &[payer.clone(), delegated.clone(), system_program.clone()],
+            signers,
+        )?;
+    } else {
+        let top_up = rent.saturating_sub(delegated.lamports());
+        if top_up > 0 {
+            invoke(
+                &system_instruction::transfer(payer.key, delegated.key, top_up),
+                &[payer.clone(), delegated.clone(), system_program.clone()],
+            )?;
+        }
+        invoke_signed(
+            &system_instruction::allocate(delegated.key, space as u64),
+            &[delegated.clone(), system_program.clone()],
+            signers,
+        )?;
+        invoke_signed(
+            &system_instruction::assign(delegated.key, program_id),
+            &[delegated.clone(), system_program.clone()],
+            signers,
+        )?;
+    }
+
+    {
+        let mut data = delegated.try_borrow_mut_data()?;
+        let committed = buffer.try_borrow_data()?;
+        if data.len() != committed.len() {
+            msg!(
+                "undelegate callback: space {} does not match committed {} bytes",
+                data.len(),
+                committed.len()
+            );
+            return Err(ProgramError::InvalidAccountData);
+        }
+        data.copy_from_slice(&committed);
+    }
+
+    msg!(
+        "undelegated {:?} back to this program ({} bytes)",
+        delegated.key,
+        space
+    );
+    Ok(())
 }
 
 fn item_pda(program_id: &Pubkey, seq: u64) -> (Pubkey, u8) {
@@ -939,6 +1094,32 @@ mod tests {
             LastCallInstruction::Delegate { kind: KIND_STAKE }
         );
         assert!(LastCallInstruction::unpack(&[42]).is_err());
+    }
+
+    #[test]
+    fn the_delegation_callback_is_recognised_by_its_discriminator() {
+        // [196, 28, 41, 206, 48, 37, 51, 167] + borsh(vec![b"item", seq_le])
+        let mut data = EXTERNAL_UNDELEGATE_DISCRIMINATOR.to_vec();
+        data.extend_from_slice(&2u32.to_le_bytes());
+        data.extend_from_slice(&4u32.to_le_bytes());
+        data.extend_from_slice(b"item");
+        data.extend_from_slice(&8u32.to_le_bytes());
+        data.extend_from_slice(&202u64.to_le_bytes());
+        match LastCallInstruction::unpack(&data).unwrap() {
+            LastCallInstruction::Undelegate { pda_seeds } => {
+                assert_eq!(pda_seeds, vec![b"item".to_vec(), 202u64.to_le_bytes().to_vec()]);
+            }
+            other => panic!("expected Undelegate, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_truncated_callback_payload_is_rejected() {
+        let mut data = EXTERNAL_UNDELEGATE_DISCRIMINATOR.to_vec();
+        data.extend_from_slice(&1u32.to_le_bytes()); // one seed promised
+        data.extend_from_slice(&32u32.to_le_bytes()); // 32 bytes promised
+        data.extend_from_slice(b"item"); // four delivered
+        assert!(LastCallInstruction::unpack(&data).is_err());
     }
 
     #[test]

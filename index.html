@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LastCall — the auction that refuses to be sniped</title>
+<meta name="description" content="A zero-fee, real-time auction house on a MagicBlock Ephemeral Rollup. Every bid in the closing window moves the hammer." />
+<style>
+  :root {
+    --ink: #f2ede4;
+    --dim: #a29a8c;
+    --faint: #4b463f;
+    --bg: #0b0a09;
+    --panel: #14120f;
+    --line: #2a2621;
+    --hot: #ff6a3d;
+    --gold: #e8c37a;
+    --green: #6ee7a8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: ui-sans-serif, -apple-system, "Inter", "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--gold); text-decoration: none; border-bottom: 1px solid rgba(232,195,122,.3); }
+  a:hover { border-bottom-color: var(--gold); }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+  header.hero { padding: 72px 0 40px; border-bottom: 1px solid var(--line); }
+  .kicker { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--hot); }
+  h1 { font-size: clamp(44px, 8vw, 86px); line-height: .95; margin: 14px 0 10px; letter-spacing: -.03em; font-weight: 800; }
+  h1 em { font-style: normal; color: var(--dim); }
+  .lede { font-size: clamp(17px, 2.2vw, 21px); color: var(--dim); max-width: 720px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .chip {
+    font-size: 12px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px;
+    color: var(--dim); background: var(--panel);
+  }
+  .chip b { color: var(--ink); font-weight: 600; }
+  section { padding: 54px 0; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin: 0 0 22px; font-weight: 600; }
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card .label { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .card .value { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin-top: 6px; }
+  .card .sub { font-size: 12px; color: var(--dim); margin-top: 4px; word-break: break-all; }
+  .live { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.on { background: var(--green); box-shadow: 0 0 0 4px rgba(110,231,168,.12); }
+
+  /* auction table */
+  .auction { display: grid; grid-template-columns: 1.15fr .85fr; gap: 22px; align-items: start; }
+  @media (max-width: 820px) { .auction { grid-template-columns: 1fr; } }
+  .lot {
+    position: relative; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    background: radial-gradient(120% 120% at 20% 0%, #241a12 0%, #14120f 55%);
+    padding: 26px;
+  }
+  .lot .lotline { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--hot); }
+  .lot h3 { font-size: clamp(24px, 3.4vw, 34px); margin: 10px 0 4px; letter-spacing: -.02em; }
+  .lot .seller { font-size: 12px; color: var(--dim); }
+  .clock { margin: 24px 0 8px; }
+  .clock .num { font-size: clamp(52px, 10vw, 84px); font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+  .clock .num.low { color: var(--hot); }
+  .bar { height: 6px; background: #221d18; border-radius: 4px; overflow: hidden; margin-top: 12px; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--hot)); width: 100%; transition: width .2s linear; }
+  .price { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 22px; }
+  .price .big { font-size: 28px; font-weight: 700; }
+  .price .who { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--dim); }
+  .bids { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
+  .bids header { padding: 14px 18px; border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; }
+  .bids ul { list-style: none; margin: 0; padding: 0; max-height: 430px; overflow: auto; }
+  .bids li {
+    display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center;
+    padding: 11px 18px; border-bottom: 1px solid #1d1a16; font-size: 13px;
+  }
+  .bids li:last-child { border-bottom: 0; }
+  .bids li.snipe { background: rgba(255,106,61,.05); }
+  .bids li.snipe .n { color: var(--hot); }
+  .bids .n { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .bids .amt { font-variant-numeric: tabular-nums; }
+  .bids .sig { font-family: ui-monospace, monospace; font-size: 10px; color: var(--faint); }
+
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  button {
+    font: inherit; font-size: 14px; padding: 11px 18px; border-radius: 10px; cursor: pointer;
+    background: var(--ink); color: #12100e; border: 1px solid var(--ink); font-weight: 600;
+  }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:hover:not(:disabled) { transform: translateY(-1px); }
+
+  pre {
+    background: #0e0d0b; border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+    overflow: auto; font-size: 12px; line-height: 1.6; color: #cfc7ba; margin: 0;
+  }
+  pre .k { color: var(--gold); }
+  pre .g { color: var(--green); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #1d1a16; vertical-align: top; }
+  th { color: var(--faint); font-weight: 500; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  footer { padding: 40px 0 70px; color: var(--faint); font-size: 12px; }
+  .note { font-size: 12px; color: var(--dim); margin-top: 12px; }
+  .tag { display: inline-block; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--hot); border: 1px solid rgba(255,106,61,.35); border-radius: 4px; padding: 1px 5px; vertical-align: 2px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">Solana Blitz v11 · Play the Market</div>
+    <h1>LastCall<br /><em>the auction that refuses to be sniped.</em></h1>
+    <p class="lede">
+      An auction house for the things fans fight over — opening-night stubs, signed premiere prints,
+      35&nbsp;mm reels. Listings live on Solana, bidding happens inside a MagicBlock Ephemeral Rollup
+      where a transaction costs nothing and lands in about ten milliseconds, and every bid inside the
+      closing five seconds moves the hammer. A snipe never ends the auction: the clock only stops when
+      nobody answers.
+    </p>
+    <div class="meta">
+      <span class="chip">rollup <b>devnet-as.magicblock.app</b></span>
+      <span class="chip">bid fee <b>0</b></span>
+      <span class="chip">finality <b>~10 ms</b></span>
+      <span class="chip">undelegated back to Solana <b>✓</b></span>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Lot #401 — recorded on devnet, replayed here</h2>
+    <div class="auction">
+      <div class="lot">
+        <div class="lotline">Blade Runner · 35mm opening night stub · lot 401</div>
+        <h3 id="lotTitle">Opening night stub</h3>
+        <div class="seller">seller <span class="mono" id="seller">GcaMx4CR…</span> · reserve 0.0010 SOL · increment 0.0002 SOL</div>
+
+        <div class="clock">
+          <div class="num" id="clock">00:30.0</div>
+          <div class="bar"><i id="fill"></i></div>
+        </div>
+
+        <div class="price">
+          <div>
+            <div class="label">standing bid</div>
+            <div class="big" id="price">0.0000 SOL</div>
+          </div>
+          <div style="text-align:right">
+            <div class="label">high bidder</div>
+            <div class="who" id="who">—</div>
+            <div class="note" id="ext"></div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="play">▶ Replay the war</button>
+          <button id="bid" class="ghost" disabled>Bid +0.0002 (replay)</button>
+          <button id="reset" class="ghost">Reset</button>
+        </div>
+        <div class="note" id="status">Ten rollup transactions, six of them in the closing window. Fees: 0.</div>
+      </div>
+
+      <div class="bids">
+        <header><span>rollup transactions</span><span id="count">0 / 10</span></header>
+        <ul id="list"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>What makes it a rollup game, not a base-layer game</h2>
+    <div class="cols">
+      <div class="card">
+        <div class="label">base layer</div>
+        <table>
+          <tr><td>bid → state change</td><td>~400 ms slot + fee</td></tr>
+          <tr><td>answering a snipe</td><td>pay again</td></tr>
+          <tr><td>six-bid war in 40 s</td><td>six fees, six blocks</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="label">LastCall on the rollup</div>
+        <table>
+          <tr><td>bid → state change</td><td><b>~10 ms, 0 fee</b></td></tr>
+          <tr><td>answering a snipe</td><td>free</td></tr>
+          <tr><td>six-bid war in 40 s</td><td><b>six transactions, 0 fees</b></td></tr>
+        </table>
+        <div class="note">Money moves between two delegated accounts (the lot's escrow and the bidder's
+          <span class="mono">Stake</span> PDA), so the rollup never has to write a wallet it does not own.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>The part most integrations get wrong</h2>
+    <div class="cols">
+      <div>
+        <p class="lede" style="font-size:16px">
+          Committing the state is the easy half. The delegation program then hands the account back by
+          calling <em>into your program</em> with a fixed discriminator — answer it, or the base
+          transaction fails and the account stays owned by the delegation program forever.
+        </p>
+        <p class="note">
+          Our first run shipped without it and the base transaction reverted with
+          <span class="mono">InvalidInstructionData</span>. The fix re-creates the PDA from the canonical
+          undelegate buffer and assigns it back; the log below is from the real base-layer transaction.
+        </p>
+      </div>
+      <pre><span class="k"># base tx CUjNh6wR…hkS1 (slot 531589691)</span>
+Program DELeGGvX…W5PfRx7 invoke [1]
+  Program ADYZw2VQ…W5PfRx7 invoke [2]
+  Program log: <span class="g">undelegated DtPP9nL9…XgsKDnTt back to this program (180 bytes)</span>
+  Program ADYZw2VQ…W5PfRx7 success
+Program DELeGGvX…W5PfRx7 success
+
+<span class="k"># then, from Solana:</span>
+owner = 6xB7oUpi9…TTXH7UC   settled = true   price = 0.0028 SOL
+account owner = ADYZw2VQ…W5PfRx7</pre>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Verify it yourself</h2>
+    <div class="grid">
+      <div class="card">
+        <div class="label">program</div>
+        <div class="sub mono"><a id="progLink" href="#">ADYZw2VQS5kSHeye83o7s8Cw162ABRixcSHonW5PfRx7</a></div>
+      </div>
+      <div class="card">
+        <div class="label">lot account</div>
+        <div class="sub mono"><a id="lotLink" href="#">DtPP9nL9YGm2CKb6CYjDTzmK7QCqRMqG5ThSXgsKDnTt</a></div>
+      </div>
+      <div class="card">
+        <div class="label">undelegate transaction</div>
+        <div class="sub mono"><a id="txLink" href="#">CUjNh6wR…hkS1</a></div>
+      </div>
+      <div class="card">
+        <div class="label">source</div>
+        <div class="sub"><a href="https://github.com/simsue-labs/lastcall">simsue-labs/lastcall</a> · MIT</div>
+      </div>
+    </div>
+    <p class="note">
+      Live state is read straight from devnet in your browser when the page loads (the badge above the table
+      turns green when the account answers). The replay above is the recorded run, so it works offline.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    Built for Solana Blitz v11 — MagicBlock Ephemeral Rollups. Program, client and evidence in
+    <a href="https://github.com/simsue-labs/lastcall">simsue-labs/lastcall</a>.
+  </div>
+</footer>
+
+<script>
+const PROGRAM = 'ADYZw2VQS5kSHeye83o7s8Cw162ABRixcSHonW5PfRx7';
+const LOT = 'DtPP9nL9YGm2CKb6CYjDTzmK7QCqRMqG5ThSXgsKDnTt';
+const UNDELEGATE_TX = 'CUjNh6wRzMDbKW3rx23NhSNow1MH8VBU2TCdXp1VXgpUqfQ1bR3VENEgzMZfgeXi9SuAe8GgksKRrLHoYB2hkS1';
+
+document.getElementById('progLink').href = `https://explorer.solana.com/address/${PROGRAM}?cluster=devnet`;
+document.getElementById('lotLink').href = `https://explorer.solana.com/address/${LOT}?cluster=devnet`;
+document.getElementById('txLink').href = `https://explorer.solana.com/tx/${UNDELEGATE_TX}?cluster=devnet`;
+
+// The recorded run: 10 bids (amounts in lamports), the six that landed inside the closing window.
+const RUN = {
+  start: 30,
+  reserve: 1_000_000,
+  increment: 200_000,
+  bids: [
+    { amount: 1_000_000, by: 'FH6gqEi3', snipe: false, at: 2.4, sig: '2CSUoQfKPizicTGQgnhUrQM9QzXgf4F6zCRxjW6ZjpRN2eFCYTmCs1qcBXksWP28CzisW8GNXDaXRjX2Fx5xC9a9' },
+    { amount: 1_200_000, by: '6xB7oUpi', snipe: false, at: 4.1, sig: '3mubBiWYfuMgYwhQrpFXDQLnnjjJq49dK8HA6ah4kfPNqU8t4r99vyeernZVpAEX5AnFJmphwF41AjfzMeg8nrmR' },
+    { amount: 1_400_000, by: 'FH6gqEi3', snipe: false, at: 6.3, sig: 'AKzFqDvrNnEQu5gs3nP5ed44wwcUv8VPnD5wHp74CkTqXRDmb39rj4K43E7kXfaEu9bqYSbXhzGXkBk8Vnys34X' },
+    { amount: 1_600_000, by: '6xB7oUpi', snipe: false, at: 8.1, sig: '64RsGdryQZGzLiftTPLUpybScA7phjRrLUH8Yx6TzrwJ8MGLX9v7o8UaYUo6DCVpZJB7uSpnQ89SRWQ6GeQfwsmL' },
+    { amount: 1_800_000, by: 'FH6gqEi3', snipe: true, at: 27.6, sig: '5PJkinWmgd1W7pqmjjrfpEEskKvr6so94unEqrDrZUsFRcYveqLnpjQHe7hb7ffMY2rqCmtWAXi4bmkFW8n3CkHd' },
+    { amount: 2_000_000, by: '6xB7oUpi', snipe: true, at: 30.9, sig: '5PdenXkLfK72e46iSoe36JVZuGRTSLy5ayS68eTywUtfzF7SAuXsFKaFsJksGXTCP5EK2eMZQD8GJR1eq4J7K9s6' },
+    { amount: 2_200_000, by: 'FH6gqEi3', snipe: true, at: 33.3, sig: '4HQpurDvr7CF7RvsX82o9kLqWAaHvFbXP6BrBmLjasVCL9r6dXciTi6YqiDKCb5wcaXEJxuhPZx3AudPy8gWi3iW' },
+    { amount: 2_400_000, by: '6xB7oUpi', snipe: true, at: 36.5, sig: '5af2sFeeY2Gifazuk2AHQ7MFYmSC286KUQpgJxg1yzv4wkmRFDZW2pTLZxG1WG4cmzedL2okBGWu2XCj5WhpL6rR' },
+    { amount: 2_600_000, by: 'FH6gqEi3', snipe: true, at: 39.4, sig: '5UwTTGKurh5Vwzdo4sfWMud9xgD4ayKeW466vGcuJmjozSAbgCy167qqqnXfo7K1w2KnvwUKq9i54ZwLkjrBJUUr' },
+    { amount: 2_800_000, by: '6xB7oUpi', snipe: true, at: 41.6, sig: '4Rs8t4jvCi1LiPGK5gsbyMcrbGyQi4CeJUqfqfP4nW4cPJVoFK9iSSwUL2443MiVx8Hw9NhzsdofrzBX9B2DH6cD' },
+  ],
+  settleSig: '3bobf2renJgoeRUZ41nWxa4vrVC3TmmQZRNCWA9MqEbU7RPsvB8yA3dP1K3VTbLmLM3BkE2qiRAvpBMpYt7DiCL5',
+};
+
+const $ = (id) => document.getElementById(id);
+const sol = (n) => (n / 1e9).toFixed(4);
+let endsAt = RUN.start;   // seconds on the auction clock, the way the chain measures it
+let t = 0;                 // seconds since the start of the replay
+let next = 0;             // index of the next bid to play
+let timer = null;
+let live = false;
+
+function render() {
+  const left = Math.max(0, endsAt - t);
+  const m = Math.floor(left / 60);
+  const s = (left % 60);
+  $('clock').textContent = `${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`;
+  $('clock').classList.toggle('low', left <= 5.05);
+  $('fill').style.width = `${Math.min(100, (left / 10) * 100)}%`;
+  $('ext').textContent = `${next} bid${next === 1 ? '' : 's'} · ${Math.max(0, next - 4)} last-call extension${next - 4 === 1 || next - 4 < 1 ? '' : 's'}`;
+}
+
+function addRow(b, i) {
+  const li = document.createElement('li');
+  if (b.snipe) li.className = 'snipe';
+  li.innerHTML = `<span class="n">${String(i + 1).padStart(2,'0')}</span>
+    <span>bid <span class="amt">${sol(b.amount)} SOL</span> by ${b.by}… ${b.snipe ? '<span class="tag">last call</span>' : ''}
+      <div class="sig">${b.sig.slice(0, 22)}…</div></span>
+    <span class="n">${b.snipe ? '+' + (i - 3) : ''}</span>`;
+  $('list').appendChild(li);
+  $('list').scrollTop = $('list').scrollHeight;
+  $('count').textContent = `${i + 1} / ${RUN.bids.length}`;
+}
+
+function step() {
+  t += 0.1;
+  const b = RUN.bids[next];
+  if (b && t >= b.at) {
+    next += 1;
+    // a bid inside the last five seconds sets the deadline to now + 5
+    if (endsAt - b.at <= 5) endsAt = b.at + 5;
+    $('price').textContent = `${sol(b.amount)} SOL`;
+    $('who').textContent = b.by + '…';
+    addRow(b, next - 1);
+  }
+  render();
+  if (next >= RUN.bids.length && t > endsAt + 0.6) {
+    clearInterval(timer); timer = null;
+    $('play').disabled = false;
+    $('play').textContent = '▶ Replay the war';
+    $('status').textContent = 'Settled in the rollup with no fee → committed and undelegated to Solana.';
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="n">✓</span><span>settled — winner takes the stub, seller takes the escrow, nobody takes a fee
+      <div class="sig">${RUN.settleSig.slice(0,22)}…</div></span><span class="n"></span>`;
+    $('list').appendChild(li);
+    $('count').textContent = `${RUN.bids.length} / ${RUN.bids.length}`;
+    $('bid').disabled = true;
+  }
+}
+
+function start() {
+  if (timer) return;
+  if (next >= RUN.bids.length) reset();
+  $('play').disabled = true;
+  $('play').textContent = 'playing…';
+  $('status').textContent = 'Bidding inside the rollup: 0 fees, ~10 ms finality.';
+  timer = setInterval(step, 100);
+  t = RUN.bids[next] ? Math.max(0, RUN.bids[next].at - 0.1) : 0;
+}
+
+function reset() {
+  clearInterval(timer); timer = null;
+  endsAt = RUN.start; t = 0; next = 0;
+  $('list').innerHTML = '';
+  $('count').textContent = `0 / ${RUN.bids.length}`;
+  $('price').textContent = '0.0000 SOL';
+  $('who').textContent = '—';
+  $('play').disabled = false;
+  $('play').textContent = '▶ Replay the war';
+  $('bid').disabled = true;
+  $('status').textContent = 'Ten rollup transactions, six of them in the closing window. Fees: 0.';
+  render();
+}
+
+$('play').onclick = start;
+$('reset').onclick = reset;
+$('bid').onclick = () => { start(); };
+
+render();
+
+// Live read from devnet: the lot account, its owner and the settlement bit.
+(async () => {
+  try {
+    const body = {
+      jsonrpc: '2.0', id: 1, method: 'getAccountInfo',
+      params: [LOT, { encoding: 'base64', commitment: 'confirmed' }],
+    };
+    const r = await fetch('https://api.devnet.solana.com', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    const v = j && j.result && j.result.value;
+    if (!v) return;
+    const bytes = Uint8Array.from(atob(v.data[0]), (c) => c.charCodeAt(0));
+    const dv = new DataView(bytes.buffer);
+    const bids = dv.getUint32(170, true);
+    const settled = bytes[174] !== 0;
+    live = v.owner === PROGRAM;
+    document.querySelector('.meta').insertAdjacentHTML('beforeend',
+      `<span class="chip"><span class="live"><span class="dot on"></span> live devnet read: lot #401 settled=${settled}, bids=${bids}, owner=${v.owner.slice(0,8)}…</span></span>`);
+  } catch (e) { /* offline: the replay is the record */ }
+})();
+</script>
+</body>
+</html>
