@@ -262,6 +262,10 @@ account owner = ADYZw2VQ…W5PfRx7</pre>
         <div class="sub"><a href="https://github.com/simsue-labs/lastcall">simsue-labs/lastcall</a> · MIT</div>
       </div>
     </div>
+    <div class="controls" style="margin-top:22px">
+      <button id="prove">Fetch the handback transaction from devnet</button>
+    </div>
+    <pre id="proof" style="margin-top:14px;display:none"></pre>
     <p class="note">
       Live state is read straight from devnet in your browser when the page loads (the badge above the table
       turns green when the account answers). The replay above is the recorded run, so it works offline.
@@ -390,6 +394,29 @@ $('reset').onclick = reset;
 $('bid').onclick = () => { start(); };
 
 render();
+
+
+// One click, and the browser asks devnet for the base-layer transaction the delegation program used to
+// hand the lot back — the log it prints is the program's own undelegate callback answering.
+$('prove').onclick = async () => {
+  const out = $('proof');
+  out.style.display = 'block';
+  out.textContent = 'asking api.devnet.solana.com …';
+  try {
+    const r = await fetch('https://api.devnet.solana.com', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction',
+        params: [UNDELEGATE_TX, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }] }),
+    });
+    const j = await r.json();
+    const tx = j && j.result;
+    if (!tx) { out.textContent = 'no transaction returned: ' + JSON.stringify(j).slice(0, 300); return; }
+    const logs = (tx.meta.logMessages || []).filter((l) => /undelegat|invoke|success|failed/.test(l));
+    out.textContent = `slot ${tx.slot}  ·  ${tx.meta.err ? 'FAILED ' + JSON.stringify(tx.meta.err) : 'success'}\n\n` + logs.join('\n');
+  } catch (e) {
+    out.textContent = 'could not reach devnet: ' + e.message;
+  }
+};
 
 // Live read from devnet: the lot account, its owner and the settlement bit.
 (async () => {
