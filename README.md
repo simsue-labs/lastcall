@@ -67,11 +67,11 @@ whole thing is auditable in one place:
 ## Quickstart
 
 ```bash
-# build (needs the Solana platform tools; see docs/EVIDENCE.md for this machine's exact setup)
+# build (needs the Solana platform tools; see EVIDENCE.md for this machine's exact setup)
 cargo build-sbf --arch v3
 
 # run the two-phase demo against devnet
-cd client && npm install
+npm install                 # the demo client uses @solana/web3.js
 node run.mjs battle --seq 202 --duration 40   # open a lot, delegate, fight over it in the rollup
 node run.mjs close  --seq 202                 # settle, undelegate, verify on Solana
 ```
@@ -87,7 +87,7 @@ commit and undelegate, and then reads the account back from Solana to prove the 
 | deploy tx | [`258GnRWC…frSGP`](https://explorer.solana.com/tx/258GnRWCMN5LRbXzX4Eekf2WXiG7qPvzTWT55iX1icQKk56VnFtw7bFKJA3xraP1Vyhn9WHCf9W5PhQYTsmfrSGP?cluster=devnet) |
 | rollup | `devnet-as.magicblock.app` (`MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`) |
 
-A full run is recorded in [`docs/EVIDENCE.md`](docs/EVIDENCE.md): six rollup transactions, two
+A full run is recorded in [`EVIDENCE.md`](EVIDENCE.md): six rollup transactions, two
 last-call extensions, a settlement, and the lot read back from Solana with `settled = true` and the
 winner as owner.
 
@@ -99,6 +99,16 @@ anti-snipe extensions, settlement inside the rollup, and the committed result re
 Open: the delegation program has not yet handed account *ownership* back to the program after
 `CommitAndUndelegate` — the state itself commits (verified), the handback is still pending, so the base
 account is still owned by the delegation program. Short of the deadline this is the next thing to close.
+
+## Repository layout
+
+```
+lib.rs            the program (one file, no dependencies beyond solana-program) — move to src/lib.rs
+Cargo.toml        build manifest
+lastcall.mjs      instruction builders, PDAs, state decoder
+run.mjs           two-phase demo driver (battle / close)
+EVIDENCE.md       devnet proof: transactions, base-layer state, toolchain notes
+```
 
 ## Licence
 
