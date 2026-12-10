@@ -1,0 +1,14 @@
+[package]
+name = "lastcall"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+solana-program = { version = "2", default-features = false }
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "lib"]
+
+[profile.release]
+overflow-checks = true
