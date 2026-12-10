@@ -21,7 +21,7 @@ import {
 } from '@solana/web3.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const KEYS = path.join(HERE, '..', 'keys');
+const KEYS = path.join(HERE, 'keys');
 
 export const PROGRAM_ID = new PublicKey('ADYZw2VQS5kSHeye83o7s8Cw162ABRixcSHonW5PfRx7');
 export const DELEGATION_PROGRAM_ID = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh');
