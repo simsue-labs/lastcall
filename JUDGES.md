@@ -52,3 +52,28 @@ callback log. The program id is live until 2026-12-24 at least (the devnet lease
   front-end that signs rollup transactions from a browser wallet — the site replays a recorded run and
   reads the lot live.
 - No mainnet deployment.
+
+## 6. Anticipated critiques, answered
+
+**"VRF is not used."** The Blitz requirement is an Ephemeral Rollup **or** VRF; we chose the deeper
+integration (delegation, scheduled commit, undelegation callback) over a VRF checkbox. There is nothing
+in this auction that a VRF would decide: a bid is a state transition with a slot-ordered timestamp, and
+settlement is deterministic. Adding a random tie-breaker would be decoration.
+
+**"Stake custody is hand-wavy."** `Stake` is owned by the program and seeded by the bidder's key;
+`StakeTopUp`/`StakeWithdraw` need the owner's signature, and lamports inside move only through
+`Bid`/`Settle`. Cash leaves to a real wallet only on the base layer, after the stake is undelegated.
+See README "Custody, fees, and the extension cap".
+
+**"The 60-extension cap reopens sniping."** The cap bounds total extension (at most five minutes past
+the last extension); past it no bid moves the clock, so the auction has a hard ceiling instead of an
+unbounded one. A seller cannot hold a lot open, and a bidder cannot reset the clock forever.
+
+**"Zero fee is overstated."** Bidding is zero-fee — every rollup transaction has `fee = 0`. Listing a
+lot, delegating it, and the final commit/undelegate are ordinary Solana transactions at base-layer
+rates, paid by the seller; the README says so.
+
+**"Settlement could double-pay or run on stale state."** `Settle` requires `!settled`, `!cancelled` and
+`now >= deadline`; the first call sets `settled = true` before moving anything, so a second call fails on
+the flag. The test suite covers the clock boundary; the devnet run shows one settle transaction
+(`3bobf2ren…`) and one committed result.

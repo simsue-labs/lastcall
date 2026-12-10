@@ -74,6 +74,29 @@ whole thing is auditable in one place:
   Without it the base transaction reverts with `InvalidInstructionData` and the account stays owned by
   the delegation program — see `EVIDENCE.md` §4 for the failing and the fixed transaction.
 
+## Custody, fees, and the extension cap
+
+**Who holds the money.** A bidder's `Stake` PDA is owned by this program and seeded by the bidder's own
+key (`["stake", owner]`), so nobody else can act on it: `StakeTopUp` and `StakeWithdraw` require the owner
+as a signer, and the lamports inside can only move through `Bid`/`Settle`, which the program controls. A
+bid moves lamports from the bidder's stake into the lot's escrow (the lot account itself) and refunds the
+previous high bid in the same instruction; the escrow leaves only at settlement, to the seller's stake.
+Withdrawal to a real wallet is a base-layer instruction after the stake has been undelegated — the rollup
+never touches a wallet it does not own.
+
+**What "zero fee" means.** Bidding is free: every bid is a rollup transaction with `fee = 0`, and
+answering a snipe costs nothing. Listing a lot, delegating it, and the final commit/undelegate are
+ordinary Solana transactions paid by the seller at base-layer rates — a few thousand lamports on devnet.
+
+**The extension cap.** Each bid inside the closing window moves the hammer 5 s, up to 60 times. The cap
+is what bounds the auction: past it the clock is at most five minutes beyond the last extension and no
+further bid can move it, so a seller cannot hold a lot open forever and a bidder cannot keep resetting
+the clock indefinitely. Within the cap, sniping cannot end the auction — that is the mechanic.
+
+**Settlement once.** `Settle` requires the lot to be live-less (`Clock` past `deadline`), not already
+`settled`, and not cancelled; the first call flips `settled = true`, moves the escrow and assigns the
+item to the winner, so a second call fails on the flag, not on a race.
+
 ## Quickstart
 
 ```bash
