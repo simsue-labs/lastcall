@@ -124,7 +124,7 @@ the account owner is this program again.
 | auction #401 | lot `DtPP9nL9YGm2CKb6CYjDTzmK7QCqRMqG5ThSXgsKDnTt` |
 | handback tx | [`CUjNh6wR…hkS1`](https://explorer.solana.com/tx/CUjNh6wRzMDbKW3rx23NhSNow1MH8VBU2TCdXp1VXgpUqfQ1bR3VENEgzMZfgeXi9SuAe8GgksKRrLHoYB2hkS1?cluster=devnet) |
 
-A full run is recorded in [`EVIDENCE.md`](EVIDENCE.md): ten rollup transactions, six last-call
+Two independent runs are recorded in [`EVIDENCE.md`](EVIDENCE.md): ten rollup transactions, six last-call
 extensions, a settlement, the base-layer transaction whose log reads
 `undelegated … back to this program`, and the lot read back from Solana with `settled = true`, the winner
 as owner, and the account owned by this program.

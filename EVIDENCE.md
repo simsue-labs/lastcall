@@ -157,3 +157,20 @@ node run.mjs close  --seq 500                      # settle, commit+undelegate, 
 
 Both commands print every transaction, and `close` ends by reading the lot from Solana and checking the
 account owner is the program.
+
+## 7. Second run, same program (reproducibility)
+
+Auction **#501** was run later the same night with fresh wallets, to show the flow is repeatable and not a
+one-off state:
+
+| | |
+|---|---|
+| lot | `9wM7Zt9UVRJsKbAKCuUjfsCb58oKfBcqB52fcsj45LSz` |
+| rollup | 10 transactions (4 bids + 6 last-call snipes), 6 extensions, **0 fees** |
+| settle | `5AJv9wzS5JTFPPoHpv1y…` inside the rollup, 0.0028 SOL, no fee |
+| handback tx | `1227TkqqctxWqzoZNR2gtfpU4GgTC82ViYmDBdxo3sQf6K8WjEHqTFrEhzAi3Wm8u8k38tHV36Wor6v1pN8YdLHK` |
+| its log | `undelegated 9wM7Zt9U… back to this program (180 bytes)` |
+| result on Solana | `settled=true`, owner `134AYXtd…`, account owner `ADYZw2VQ…` |
+| cash out | seller withdrew 0.0038 SOL on the base layer, `5n555sk2…` |
+
+`node verify.mjs 501` reprints all of it from the chain.
