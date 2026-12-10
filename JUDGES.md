@@ -30,7 +30,7 @@ committed bytes and assigns the account back.
 ## 3. "The auction rules are what the README says."
 
 `cargo test` covers the wire format, the reserve/increment ladder, the last-call extension inside the
-5-second window, the extension cap, liveness, and the callback payload: 12 tests, no network needed.
+5-second window, the extension cap, liveness, and the callback payload: 14 tests, no network needed.
 
 ## 4. "Anyone can run it."
 

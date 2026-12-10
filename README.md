@@ -55,7 +55,7 @@ Rules enforced on chain:
 - only the seller can cancel, and only before the reserve is met;
 - settlement is permissionless once the clock has passed: the lot goes to the winner, the escrow to the
   seller, and **no fee is taken by anyone**;
-- 12 unit tests cover the wire format, the minimum-bid ladder, the last-call extension, the extension
+- 14 unit tests cover the wire format, the minimum-bid ladder, the last-call extension, the extension
   cap, the clock rules, and the undelegation callback's payload.
 
 ### Ephemeral Rollup integration

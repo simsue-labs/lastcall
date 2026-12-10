@@ -1168,6 +1168,53 @@ mod tests {
     }
 
     #[test]
+    fn a_long_war_never_breaks_its_invariants() {
+        // Deterministic pseudo-random walk over 500 bids: the properties the demo relies on must hold
+        // at every step, not just in the cases above.
+        let mut seed: u64 = 0x9E3779B97F4A7C15;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i64
+        };
+        let mut item = sample();
+        let mut clock = 900i64;
+        let mut last_end = item.ends_at;
+        let mut bidder_count = 0u64;
+        for _ in 0..500 {
+            clock += next() % 4; // 0..3 s per step, so bids land inside and outside the window
+            if clock >= item.ends_at {
+                break; // the lot closed: nothing may extend it any more
+            }
+            let bidder = Pubkey::new_from_array([(bidder_count % 7 + 1) as u8; 32]);
+            let amount = item.min_next_bid();
+            let (previous_key, previous_amount) = item.apply_bid(bidder, amount, clock);
+            assert_eq!(item.high_bid, amount, "high bid follows the winning bid");
+            assert_eq!(item.high_bidder, bidder);
+            assert!(item.ends_at >= last_end, "the clock never runs backwards");
+            assert!(item.extensions <= MAX_EXTENSIONS);
+            if clock >= item.ends_at - WINDOW_SECS {
+                assert!(previous_amount == 0 || previous_key != Pubkey::default());
+            }
+            last_end = item.ends_at;
+            bidder_count += 1;
+        }
+        assert!(item.bids > 0);
+        assert_eq!(item.bids as u64, bidder_count);
+    }
+
+    #[test]
+    fn the_clock_only_moves_inside_the_window() {
+        let mut item = sample();
+        item.ends_at = 1_000;
+        item.apply_bid(Pubkey::new_from_array([2u8; 32]), 10, 1_000 - WINDOW_SECS - 1);
+        assert_eq!(item.ends_at, 1_000, "a bid outside the window leaves the clock alone");
+        assert_eq!(item.extensions, 0);
+        item.apply_bid(Pubkey::new_from_array([3u8; 32]), 15, 1_000 - WINDOW_SECS);
+        assert_eq!(item.ends_at, 1_000 - WINDOW_SECS + EXTENSION_SECS);
+        assert_eq!(item.extensions, 1);
+    }
+
+    #[test]
     fn liveness_follows_the_clock() {
         let item = sample();
         assert!(item.is_live(999));
