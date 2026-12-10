@@ -61,7 +61,7 @@ Settlement happens inside the rollup, then the state is committed and the accoun
 
 **GitHub repo (public)** — https://github.com/simsue-labs/lastcall (MIT)
 
-**Pitch & demo video** — `<fill in the YouTube link after upload>` (60–90 s, see `SUBMISSION.md`)
+**Pitch & demo video** — https://simsue-labs.github.io/lastcall/lastcall-demo.mp4 (92 s, 1080p; also embedded on the site)
 
 **Explorer link (integration proof)** —
 https://explorer.solana.com/tx/CUjNh6wRzMDbKW3rx23NhSNow1MH8VBU2TCdXp1VXgpUqfQ1bR3VENEgzMZfgeXi9SuAe8GgksKRrLHoYB2hkS1?cluster=devnet
@@ -90,7 +90,7 @@ Solana USDC is bridged/swapped to BNB Chain USDC and sent on, not left on Solana
 - [x] program deployed on devnet and callable by anyone
 - [x] ER integration proven on chain (delegation, bids, settle, commit, undelegate handback)
 - [x] replay page live and readable in a browser
-- [ ] demo video uploaded and link pasted above
+- [x] demo video produced and published (92 s, `lastcall-demo.mp4` on the site)
 - [ ] submission form filled within the 12-15 19:00 ~ 12-22 19:00 KST window
 - [ ] 0tx.io lease alive through judging (expires 2026-12-17 → extend by 30 days, free)
 

@@ -11,7 +11,7 @@ program.
 
 Built for **Solana Blitz v11 — Play the Market: Entertainment Finance**.
 
-**[▶ Live replay of the recorded auction](https://simsue-labs.github.io/lastcall/)** — ten rollup
+**[▶ Live replay of the recorded auction](https://simsue-labs.github.io/lastcall/)** · **[90-second demo](https://simsue-labs.github.io/lastcall/lastcall-demo.mp4)** — ten rollup
 transactions, six last-call extensions, settlement, and the handback to Solana, in the browser.
 
 ```
